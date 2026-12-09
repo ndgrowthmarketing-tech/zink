@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Z'ink Admin – Foglalások</title>
+<link rel="stylesheet" href="/css/fonts.css">
+<style>
+  :root{--bg:#0a0a0a;--card:#171614;--line:rgba(236,230,218,.12);--bone:#ece6da;--muted:#8f897e;--gold:#c9a36b}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--bone);font-family:Inter,system-ui,sans-serif;padding:clamp(16px,4vw,48px)}
+  h1{font-family:Anton,sans-serif;font-weight:400;font-size:clamp(36px,6vw,64px);text-transform:uppercase}
+  h1 span{color:var(--gold)}
+  .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:24px 0}
+  input,select,button{font:inherit;color:var(--bone);background:transparent;border:1px solid var(--line);border-radius:30px;padding:10px 16px}
+  button{cursor:pointer;background:var(--bone);color:#0a0a0a;font-weight:600;border:0}
+  button.ghost{background:transparent;color:var(--bone);border:1px solid var(--line)}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+  .stats div{border:1px solid var(--line);border-radius:16px;padding:14px 20px;min-width:120px}
+  .stats b{display:block;font-family:Anton;font-weight:400;font-size:32px;color:var(--gold)}
+  .stats span{font-size:12px;color:var(--muted)}
+  .list{display:grid;gap:12px}
+  .item{display:grid;grid-template-columns:140px 1fr auto;gap:20px;align-items:start;border:1px solid var(--line);border-radius:18px;padding:18px 20px;background:var(--card)}
+  .when b{font-family:Anton;font-weight:400;font-size:26px;display:block;line-height:1}
+  .when small{font-family:'Space Mono';color:var(--muted);font-size:12px}
+  .who{font-weight:600}
+  .meta{color:var(--muted);font-size:14px;margin-top:4px}
+  .idea{margin-top:8px;font-size:14px;color:#c9c2b6;white-space:pre-wrap}
+  .id{font-family:'Space Mono';font-size:12px;color:var(--gold)}
+  .st{display:inline-block;font-family:'Space Mono';font-size:11px;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:.1em}
+  .st.pending{background:#3a2f17;color:#e6c891}.st.confirmed{background:#173a22;color:#7ee2a0}.st.cancelled{background:#3a1717;color:#ff8a8a}.st.done{background:#222;color:#aaa}
+  .acts{display:flex;flex-direction:column;gap:6px}
+  .acts button{padding:7px 12px;font-size:12px}
+  .empty{color:var(--muted);padding:40px 0}
+  @media (max-width:700px){.item{grid-template-columns:1fr}.acts{flex-direction:row;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+  <h1>Z'ink <span>Admin</span></h1>
+  <div class="bar">
+    <input id="key" type="password" placeholder="Admin kulcs" autocomplete="current-password">
+    <button id="load">Belépés / frissítés</button>
+    <select id="filter"><option value="">Mind</option><option value="pending">Függőben</option><option value="confirmed">Visszaigazolt</option><option value="done">Kész</option><option value="cancelled">Lemondva</option></select>
+    <a href="/" style="color:var(--muted);margin-left:auto">← Vissza az oldalra</a>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="list" id="list"><p class="empty">Add meg az admin kulcsot (alapértelmezett: <code>zink2026</code>).</p></div>
+<script>
+  const $ = s => document.querySelector(s);
+  const LABEL = { pending: 'Függőben', confirmed: 'Visszaigazolva', cancelled: 'Lemondva', done: 'Kész' };
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let all = [];
+  $('#key').value = sessionStorage.getItem('zk') || '';
+  async function load() {
+    const key = $('#key').value.trim(); sessionStorage.setItem('zk', key);
+    const r = await fetch('/api/admin/bookings?key=' + encodeURIComponent(key));
+    if (!r.ok) { $('#list').innerHTML = '<p class="empty">Hibás kulcs.</p>'; $('#stats').innerHTML = ''; return; }
+    all = await r.json(); render();
+  }
+  function render() {
+    const f = $('#filter').value, list = all.filter(b => !f || b.status === f);
+    const today = new Date().toISOString().slice(0, 10);
+    const c = s => all.filter(b => b.status === s).length;
+    $('#stats').innerHTML = `<div><b>${all.length}</b><span>összes</span></div><div><b>${c('pending')}</b><span>függőben</span></div><div><b>${c('confirmed')}</b><span>visszaigazolt</span></div><div><b>${all.filter(b => b.date >= today && b.status !== 'cancelled').length}</b><span>közelgő</span></div>`;
+    $('#list').innerHTML = list.length ? list.map(b => `
+      <div class="item">
+        <div class="when"><b>${esc(b.time)}</b><small>${esc(b.date)}</small></div>
+        <div>
+          <span class="id">${esc(b.id)}</span> <span class="st ${b.status}">${LABEL[b.status] || b.status}</span>
+          <p class="who">${esc(b.name)}</p>
+          <p class="meta">📞 <a href="tel:${esc(b.phone)}" style="color:inherit">${esc(b.phone)}</a> · ✉ <a href="mailto:${esc(b.email)}" style="color:inherit">${esc(b.email)}</a>${b.instagram ? ' · IG: ' + esc(b.instagram) : ''}</p>
+          <p class="meta">${esc(b.style)}${b.flash ? ' (flash: ' + esc(b.flash) + ')' : ''} · ${esc(b.size)} · ${esc(b.placement)}</p>
+          ${b.idea ? `<p class="idea">${esc(b.idea)}</p>` : ''}
+        </div>
+        <div class="acts">
+          <button data-id="${b.id}" data-s="confirmed">✓ Visszaigazol</button>
+          <button class="ghost" data-id="${b.id}" data-s="done">Kész</button>
+          <button class="ghost" data-id="${b.id}" data-s="cancelled">Lemond</button>
+          <button class="ghost" data-id="${b.id}" data-del="1">Törlés</button>
+        </div>
+      </div>`).join('') : '<p class="empty">Nincs foglalás.</p>';
+  }
+  $('#list').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    const key = encodeURIComponent($('#key').value.trim());
+    if (b.dataset.del) {
+      if (!confirm('Biztosan törlöd?')) return;
+      await fetch(`/api/admin/bookings/${b.dataset.id}?key=${key}`, { method: 'DELETE' });
+    } else {
+      await fetch(`/api/admin/bookings/${b.dataset.id}?key=${key}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: b.dataset.s }) });
+    }
+    load();
+  });
+  $('#load').onclick = load; $('#filter').onchange = render;
+  $('#key').addEventListener('keydown', e => e.key === 'Enter' && load());
+  if ($('#key').value) load();
+</script>
+</body>
+</html>
